@@ -1,0 +1,192 @@
+# Handles small zz-encoded Subleq files .zsq while avoiding 
+# all the negative values.
+
+import "store" # imports "std" in turn
+
+show:
+   "assumes a print inside the trec loop and"
+   "employs it to print out something"
+   trec
+      pair k_0 id
+      pr_R
+      comp lt pair pr_L k_1
+
+main: 
+   "expects to receive one int as data, then the ZZ-Subleq program"
+   "sets before that the empty output and zero program counter" 
+   "then call subleqstart"
+   comp subleqstart comp piggyfront_0 piggyfront_0
+
+subleqstart:
+   "gets < pc . < outsq . < data . memory > > >"
+   "get a triple and send to subleqloop"
+   comp subleqloop pair (comp get_triple pair pr_RRR pr_L) id
+
+get_triple:
+   "gets < memory . pc > but pc is encoded and even"
+   comp get_triple_decoded pair pr_L comp half pr_R
+
+get_triple_decoded:
+   "gets < memory . pc >, finds <<a.b>.c> values at decoded pc, pc+1, pc+2"
+   pair pair proj projnext projnextnext
+
+projnext:
+   "gets < memory . pc >, finds value of memory at pc+1"
+   comp proj pair pr_L (comp add pair k_1 pr_R)
+
+projnextnext:
+   "gets < memory . pc >, finds value of memory at pc+2"
+   comp proj pair pr_L (comp add pair k_2 pr_R)
+
+subleqloop: 
+   "gets < <<a.b>.c> . < pc . < outsq . < data . memory > > > >"
+   "no read for the time being, data ignored, outsq returned"
+   trec
+      oneloop
+      pr_LRR
+      testfinish
+
+testfinish:
+   "gets < <<a.b>.c> . < pc . < outsq . < data . memory > > > >"
+   "is new pc odd thus zz-encoding a negative jump?"
+   comp odd pr_RL
+
+#   comp gt pair pr_LR k_2 # no steps, stop at pc = 3
+#   comp gt pair pr_LR k_6 # one step, stop at pc = 6
+
+oneloop:
+   "gets < <<a.b>.c> . < pc . < outsq . < data . memory > > > >"
+   "gives new values according to the step given by the triple"
+   comp (pair (comp get_triple pair pr_RRR pr_L) id) onestep
+
+onestep:
+   "gets < <<a.b>.c> . < pc . < outsq . < data . memory > > > >"
+   "returns < new_pc . < new_outsq . < data . new_memory > > > >"
+   "update pc = pr_LR, update memory pr_RRRR or outsq pr_LRR,"
+   "discard pr_L from data pr_LRRR and provide it to new_memory"
+   pair comp new_pc pair (comp pr_RRR pr_R) pair pr_LR pr_L
+        pair comp new_outsq pair pr_L (pair pr_LRR comp pr_RR pr_RR)
+             pair comp new_data pair (comp pr_L pr_RRR) pr_LLL
+                  comp new_memory pair (comp (pair pr_LL pr_R) pr_RRR) pr_L
+
+# There comp pr_L pr_RRR is data, comp pr_R pr_RRR is memory
+# then datum to read is pr_LL pr_RRR and rest is pr_RL pr_RRR 
+# comp (pair pr_LL pr_R) pr_RRR is pair <datum.memory>
+# and what is being sent to new_memory is <<datum.memory>.<<a.b>.c>>
+# datum only relevant if a odd
+# new_data gets data and a to discard head if a odd
+
+# mem_pair: # MIGHT BE USEFUL AFTER ALL BUT NOW USING subtract INSTEAD
+#    "<memory.<a.b>>, with a, b encoded and even"
+#    "returns <memory[decoded(a)].memory[decoded(b)]>>"
+
+new_data:
+   "gets <data.a> where a from triple, advances data if a odd"
+   "otherwise returns data unchanged"
+   comp ite pair
+      comp odd pr_R
+      pair pr_LR pr_L
+
+new_pc:
+   "gets memory, pc, and triple, <memory.<pc.<<a.b>.c>>>"
+   "with pc and triple encoded; find next encoded pc via +3 or jump"
+   comp ite pair 
+           mustjump 
+           pair pr_RRR
+                comp add pair k_6 pr_LR
+
+mustjump:
+   "gets memory, pc, and triple, <memory.<pc.<<a.b>.c>>>"
+   comp conj pair
+      (comp issubleq pr_LRR)
+      (comp odd comp subtract pair pr_L pr_LRR)
+
+new_outsq:
+   "gets < <<a.b>.c> . < outsq . memory > >"
+   "add to outsq half (=decode) memory[decode(a)] if b is odd"
+   comp ite pair
+      comp odd pr_RLL
+      pair (pair (comp half comp proj pair pr_RR comp half pr_LLL) pr_LR) pr_LR 
+
+new_memory:
+   "gets < <datum.memory> . <<a.b>.c>>, memory to update at b subtracting memory at a"
+   "unless the triple is a read, odd(a), then we store the double (encoded) datum into b"
+   "store must get <v . <i.s> > = < (subtr mem[b] mem[a]) . < b . memory > >"
+   "subtr mem[b] mem[a] is subtract <memory.<a,b>>"
+   comp ite pair
+      comp odd pr_LLR
+      pair (comp store pair (comp double pr_LL) (pair (comp half pr_RLR) pr_RL))
+           comp ite pair
+              comp even pr_RLR
+              pair (comp store pair (comp subtract pair pr_RL pr_LR) (pair (comp half pr_RLR) pr_RL))
+              pr_RL
+   
+issubleq:
+   "gets <a.b>, true if both a and b are even"
+   comp conj pair (comp even pr_L) (comp even pr_R)
+
+subtract:
+   "gets < memory . <a.b> >, return memory[b] - memory[a] encoded" 
+   comp zzdif pair (comp proj pair pr_L comp half pr_RR) (comp proj pair pr_L comp half pr_LR)
+
+zzdif:
+   "difference between zz-encoded ints"
+   "gets pair <zz(i).zz(j)> and returns zz(i-j)"
+   comp ite 
+      pair comp eq pair (comp odd pr_L) (comp odd pr_R)
+         pair 
+            comp diff pair vabsdif comp xor pair (comp odd pr_R) (comp neg gt)
+            comp add pair (comp add id) (comp odd pr_R)
+
+# Ancillary functions needed by e.g. zzdif
+
+half: mu (comp neg comp lt 
+         pair 
+            (comp add pair k_1 comp add comp dupl pr_R) 
+            pr_L)
+
+double:
+   comp add pair id id
+
+odd: 
+   "loop-based instead of mu-based"
+   trec
+      comp diff pair id k_2
+      id
+      comp lt pair id k_2
+
+even: comp neg odd
+
+vabsdif: comp add pair diff (comp diff swap)
+
+xor:
+   "for 0/1 valued inputs reduces to vabsdif"
+   vabsdif
+
+piggyfront_0:
+   "Pairs up 0 with given u: <0.u>"
+   pair k_0 id
+
+k_2: comp add pair k_1 k_1
+
+k_3: comp add pair k_2 k_1
+
+k_4: comp add pair k_3 k_1
+
+k_5: comp add pair k_4 k_1
+
+# k_5: pair k_1 k_1
+
+k_6: comp add pair k_5 k_1
+
+ite: 
+   "maps <x.<y.z>> to if x then y else z"
+   comp add pair (comp mul pair (comp sign pr_L) pr_LR) (comp mul pair (comp neg pr_L) pr_RR)
+
+# check_end_triple:
+#    "gets <<a.b>.c>, tests decoded c <= 0 so encoded c odd"
+#    "not sure whether I need to test also nonpositive subtraction:"
+#    "formerly got <<a.b>.c>, tested a > b and c <= 0 as follows:"
+#    "comp conj pair (comp lt pair pr_RL pr_LL) (comp neg comp sign pr_R)"
+#    comp neg comp odd pr_R
+

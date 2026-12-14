@@ -1,0 +1,355 @@
+[Current usage]
+
+git clone git@github.com:balqui/elvm.git
+
+The official subleq interpreter is obtained by:
+gcc -O2 elvm/tools/subleq.c -o runsubleq
+
+Folder target/zz_subleq contains the ZZ back ends and a backup 
+copy of subleq.c to revert to afterwards. 
+
+Inside target, copy alternative zz_subleq code:
+
+cp target/zz_subleq/subleq_z_2_10.c target/subleq.c
+
+(maybe try before subleq_z_2_09.c instead and keep in mind
+that if the compiled C program is too big maybe one may need
+subleq_z_2_12.c or even a larger memory, compare to the 
+subleq_2_16 file not for the zz variant).
+
+move up cd .. and call make-build-subleq, then fish back in
+out/elc which is now a compiler from EIR into ZZ_Subleq.
+Call it with  -subleq f.eir > f.zsq for adequate filenames.
+
+Before forgetting to do it, revert the target:
+
+cp target/zz_subleq/subleq_orig.c target/subleq.c
+
+Needs an adequate venv to run zz_subleq.prfs (like edit_cp_prfs
+with editable repos cantorpairs and prefscript). Maybe something 
+like: source edit_cp_prfs/bin/activate
+
+Nonreading ZZ-Subleq can be run by:
+
+cat nonreadingprogram.zsq | prefscript -R intseq -W ascii zz_subleq.prfs
+
+Programs that read can be run by:
+
+echo "15" | cat - program.zsq | prefscript -R intseq zz_subleq.prfs
+
+where 15 should be replaced by a sequence encoding the data values,
+like, say, <4.0> = [4], or [4, 3] = <4.<3.0>>, or... Then the 
+ZZ-Subleq program "reads" the 4, or both 4 and 3, computes and 
+"writes", say, 5, or 7, or... into the output list, say, [5] = <5.0>, 
+and one sees that output accordingly. We can see literally [5] 
+with -W intseq.
+
+Can add 'time' in front of the whole thing. Alternatively, one can
+run /usr/bin/time and/or add a Python output flush flag as follows:
+
+echo "3" | cat - program.zsq | PYTHONUNBUFFERED=1 /usr/bin/time -v prefscript -R intseq -W intseq zz_subleq.prfs
+
+
+Would require a "completion" that passes an explicit list 
+given as 'echo "4 3"' or 'echo "8"' into tupling-based lists
+such as [4, 3] or [8] that are then passed on as single numbers.
+This is NOT DONE yet.
+
+
+
+Info:
+  The make call fails if the elvm is copied/downloaded instead of cloned
+    (uses s/t inside the .git folder)
+  As indicated above, do gcc -O2 elvm/tools/subleq.c -o runsubleq
+    directly from subleq instead of creating it in out and copying it up
+  ./runsubleq d.sq suffices, then give input in stdin
+  With 8cc to get .eir and elc -subleq from there to get .sq
+    out of d.cc, the .sq file has 17095322 values 
+    but only 198998 of them are nonnegative integers,
+    16894388 are zeros, and then 14 are -1, one is -16777216,
+    640 are '#', 640 are 'PC', 640 are '=', and one is
+    '#{loc_skip:16776890}'
+  On the alternative elc compilers: subleq_2_16.c produces subleq 
+    with only about 2^16 zeros instead of 2^24. The subleq_z_2_* 
+    back ends give compilers that produce ZZ-Subleq code where size 
+    is likewise according to their names. All these compilers omit 
+    all the comments, including the magic comment.
+  Implemented positive values as even naturals (their doubles) and 
+    negative values as odd naturals:
+
+    -4   -3   -2   -1    0    1    2    3    4
+     7    5    3    1    0    2    4    6    8
+
+     i >= 0:  n = 2*i          i = n/2
+     i <  0:  n = 2*(-i) - 1   i = - (n+1)/2
+
+     Here n = zz(i). See the Gemini chat for the arithmetic. 
+     Alternative using two's complement also in the Gemini chat, 
+     discarded as it requires some rather big constants.)
+  The program zz_subleq.py interprets these files correctly
+    and also files manually constructed according to the 
+    Subleq rules and then transformed under zz. 
+
+
+[Past usage.]
+
+Assume enclosed d.c in pwd.
+
+git clone --depth 1 https://github.com/shinh/elvm.git
+cd elvm
+make -j4
+gcc -O2 tools/subleq.c -o out/runsubleq
+cd ..
+cp elvm/out/runsubleq .
+# BETTER INSTEAD OF LAST 3: cd ..; gcc -O2 elvm/tools/subleq.c -o runsubleq
+cp elvm/out/8cc .
+cp elvm/out/elc .
+./8cc -I./elvm/libc/ -S -o d.eir d.c
+./elc -subleq d.eir > d.sq
+echo "5" | ./runsubleq d.sq
+
+File d.c modified to printf output, also, can read from stdin "as is".
+
+Other elc's are: elc-std the original one, elc-dn the modified one 
+that leaves smaller runnables with no comments at all (Nov 8, 2026).
+
+Consider: optional primitive data structure spassqy based on my store-heap
+
+
+[Things I did.]
+
+Renamed subleq.c as subleq-orig.c to save it. Now,
+rename whichever of these is desired as subleq.c, 
+then run make build-subleq in the elvm folder and 
+fish up (and probably rename) the runnable elc 
+from the out folder.
+
+Handling the denser comment-free files produced by
+elc-dn obtained by make build-subleq when subleq.c
+is actually a copy of subleq_2_16_nocom.c instead:
+
+- compile C source with ./8cc -I./elvm/libc/ -S file.c -o file.eir
+- test eir output with ./eli file.eir
+- compile eir into sq with ./elc-dn -subleq file.eir > file_dn.sq
+- runsubleq segfaults, not usable
+- run subleq_d.py usable on file_dn.sq to verify the nonzero jumps
+  (careful: subleq_d.py expects all input in one single line for now)
+- hopefully a prefscript interpreter also usable on them in the near future
+
+(SEE BELOW for a change in the ZZ code emitter.)
+
+The next hurdle is the negative values both as stored values
+and MAINLY as read/write marks, which must be exposed to be
+seen from the prefscript functions and cannot be hidden inside 
+a separate, fully internal defaultdict. Solvez by the ZZ
+(from "zig-zag") encoding described above.
+
+Modified subleq.c into subleq_z_2_10.c which has (1 << 10) 
+instead of (1 < 24), omits all comments, and writes all 
+output through the zz encoding (but still writes one
+negative value). Then ran make build-subleq when this
+source was temporarily in place of subleq.c yielding
+the executable elc-zz that indeeed compiles .eir into
+.zsq with just one negative number to be removed shortly.
+A single negative value remaining was first replaced by a 
+zero but currently is correctly zz-encoded.
+
+I did not write it down: prfs for short zsq files.
+But it worked quite a few days ago for non-reading
+files. Trying to reconstruct. (THE FILES WERE SUBSEQUENTLY
+RENAMED.)
+
+a/ Using the zz_subleq.py interpreter, cp_w.zsq copies 
+into output the hardwired value 1 since ord('1') * 2 = 98
+whereas cp2_w.zsq copies twice the hardsired '3' since 
+ord('3') * 2 = 102.
+
+b/ To run zz_subleq.prfs, one must have started the edit_cp_prfs
+venv.
+
+c/ Command seems to be like
+
+cat cp_w.zsq | prefscript -R intseq -W ascii zz_subleq.prfs
+
+or a similar one. There is a just commented-out print in 
+tup_i that allows one to echo also the zsq program.
+
+d/ End of november: successfully implemented reading. 
+Current status is:
+
+echo "15" | cat - next.zsq | prefscript -R intseq zz_subleq.prfs
+
+where 15 becomes <4.0> = [4], then the ZZ-Subleq program 
+"reads" the 4, computes and "writes" the 5 into the output
+list [5] = <5.0> = 21, and one sees the output 21 accordingly.
+We can see literally [5] with -W intseq.
+
+Would require a "completion" that passes an explicit list 
+given as 'echo "4 3"' or 'echo "8"' into tupling-based lists
+such as [4, 3] or [8] that are then passed on as single numbers.
+
+While waiting for that, I leave it with an 'echo "110"' where
+110 = [4, 3] = <4.<3.0>> and will run the two versions that
+add the input "as chars" without the +/-48 tuning, and time
+them out, while we go for lunch today.
+
+Remember:
+source e.../bin/a...
+
+time echo "110" | cat - add_rwc_sh.zsq | prefscript -R intseq -W intseq zz_subleq.prfs; time echo "110" | cat - add_rwc_shsh.zsq | prefscript -R intseq -W intseq zz_subleq.prfs
+
+where shsh reuses PC positions to save two memory positions but 
+requires one extra triple to zero out a zero.
+
+(A few days later.) I left one of the 24/25-size add 
+programs, 8-9 triples with reading, to run for hours 
+an end and it did not stop after about 20h and requiring 
+2GB of swap. No solution but to confront the refactoring 
+of the Cantor sequences under the hood.
+
+There remained some mismatch in the constants emitted by
+the elc compilation. As of Dec 3rd, the correct incantation is:
+
+./elc-dn-z -subleq d00_cp.eir > d00_cp.zsq
+
+where the runnable thing was obtained via make build-subleq
+when subleq.c was the current subleq_z_2_10.c
+
+Gemini suggested a tuple-based variant. Worked it out and
+spent veeeeery maaaaaany hours to find out that sometimes
+a dotted pair, even with a zero at the RHS, is just a
+dotted pair but in other cases it is a sequence, and 
+we cannot tell from the syntax.
+
+More details left for below.
+
+Eventually gave up and tried to follow an Elias-gamma-based
+option. Gemini provided me with code, it failed, then with
+corrected 100% guaranteed code; it failed, then with 
+explanations of why it failed and a 100% "airtight"
+correction, it failed, and so on for hours. Then I 
+asked whether to use a higher-end LLM, tried Neon with
+high level of thinking, did not let me and stayed within
+Hydrogen luckily with high level of thinking, gave me
+yet another solution, it failed, and then finally a 
+working solution. In one of the folders I have its
+answers to queries for further explanation and the
+context and perspectives.
+
+This one worked well several .prfs files, must review
+all of them one by one.
+
+On that, tried next.zsh, short, 4 triples, manually
+translated from next.sh, maually constructed. Worked well.
+Tried some of the addition files but I don't really 
+understand the outcome, in and out are now sequences
+under the new encoding and are difficult to understand.
+
+Tried it on d00_cp.zsh, takes long; requires to enlarge 
+the recursion limit (set at 100000), then takes 25 minutes,
+then starts grabbing more memory, exhausts core in less
+than 10 seconds, then in like 5 seconds more it exhausts
+swap, then gets killed.
+
+Gemini explained that the very big recursion stack keeps 
+copying those huge numbers over and over and gave me some
+arithmetic that hinted at an explanation of the quantity
+of memory needed.
+
+Was decided to give up. However, spent two further days
+implementing the following trick: integers are implemented
+as the first and single component of a list. Then, whenever
+the are passed around among prfs functions, they go by
+reference (in a way, constant reference) and are not
+copied that much. Took several hours of effort to chase
+all the places where I needed to get the list down
+to an int (eg the tests in mu, rec, and trec, that was
+very difficult to pinpoint) but now the interpreter
+works again on short files. What about a longer one
+from elc? Well... no. It again grabbed all the memory
+after 16 minutes. Gemini said it was in vain because
+the ints were already passed by reference.
+
+Try a number of other things guided by Gemini, the zsq
+program is just too big.
+
+When I was giving up, a Gemini answer made me think that
+a way out might be by not including stdio.h and that this
+might be possible. Try it out, keep the "9" version of
+elc, compile with 8cc and that version d00_gp.c, get a
+zsq file of 1244 positions and a bit over 12KB size,
+memory seems to be kept at bay in a 20 min long, 
+interrupted test, then I leave it to compute for hours.
+
+Stopped it after 15h. Trying again a smaller program
+with no loops or alternatives and no getchar either.
+
+It runs in 11 hours at minute and one fourth per ZZ-Subleq
+step. 
+
+However, on a positive note, with the current configuration
+using the alternative pairing provided by Gemini I can run
+in perceived real time the short, manually constructed
+*.zsq files.
+
+More details on the Gemini-suggested variant with a tuple
+for the dotted pair follow.
+
+def cons(x, s):
+    # Canonicalize trailing zeros so empty/all-zero sequence stays 0
+    if x == 0 and s == 0:
+        return 0
+    return (x, s)
+
+def head(s):
+    return 0 if s == 0 else s[0]
+
+def tail(s):
+    return 0 if s == 0 else s[1]
+    
+Made up something similar. Many things don't work now.
+
+The following programs work:
+
+examples:
+ 00
+ 01
+ 02
+ 03 both standard and standalone
+ 
+tests_v2:
+ 32
+ 36
+ 37
+ 41 works but gives raw code, -W ascii makes it fail
+ 60
+ 61
+
+With -R intpair, the following programs work:
+
+examples:
+ 04 (internal pragma intpair)
+ 06 (explicit)
+
+tests_v2:
+ 39
+ 42
+ 50
+ 51
+ sq_v_abs_dif, ..._import (but not the third, check it out)
+
+The following programs fail:
+
+examples:
+ 05
+
+tests_v2:
+ 11 (even with -R intseq, checks agains 0 intermediate tuples) 
+ 26 (to check out why)
+ 28 (even with -R intpair -W intseq)
+ 30 (even with -R intpair -W intseq,
+ 31 not due to the circular import but to the pairing) 
+ 38 (need to test again in presence of proj.prfs)
+ 43 (need to test again in presence of bool.prfs)
+ store_trec, suppose it fails but too complicated to test standalone
+ test_ite, but works if empty is redefined as zero instead of list()
